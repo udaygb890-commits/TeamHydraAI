@@ -1,0 +1,6 @@
+{
+  "name": "Talent Nexus — Multi-Agent Intelligence Engine",
+  "description": "Phase 1 multi-agent resume extraction, evidence comparison, and validation workspace powered by LangGraph.js.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
