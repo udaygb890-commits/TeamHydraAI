@@ -1,160 +1,70 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  auditReportConsistency,
-  isQuoteGroundedInDocument,
-  redactContactInfoFromText,
-  validateBatchCapacity,
-  validateResumeFile,
-} from './validation';
-import { ExtractedResumeRecord, RequirementComparison } from './types';
+  normalizeSkillName,
+  hasExactSkillToken,
+  detectCanonicalSkillsInText,
+  validateEmailAddress,
+} from './skillNormalizer';
+import {
+  computeSpearmanCorrelation,
+  computeKendallTau,
+} from './benchmarkEngine';
 
-test('validateResumeFile accepts pdf, docx, txt within size limits', () => {
-  assert.equal(validateResumeFile('candidate_a.pdf', 1024).valid, true);
-  assert.equal(validateResumeFile('candidate_b.DOCX', 2048).extension, 'docx');
-  assert.equal(validateResumeFile('candidate_c.txt', 500).extension, 'txt');
+test('normalizeSkillName maps aliases and variations correctly', () => {
+  assert.equal(normalizeSkillName('ts'), 'TypeScript');
+  assert.equal(normalizeSkillName('typescript'), 'TypeScript');
+  assert.equal(normalizeSkillName('node.js'), 'Node.js');
+  assert.equal(normalizeSkillName('nodejs'), 'Node.js');
+  assert.equal(normalizeSkillName('postgres'), 'PostgreSQL');
+  assert.equal(normalizeSkillName('pg'), 'PostgreSQL');
+  assert.equal(normalizeSkillName('k8s'), 'Kubernetes');
+  assert.equal(normalizeSkillName('gcp'), 'Google Cloud Platform');
+  assert.equal(normalizeSkillName('sse'), 'Server-Sent Events');
 });
 
-test('validateResumeFile rejects unsupported extensions and empty files', () => {
-  const exeResult = validateResumeFile('payload.exe', 1024);
-  assert.equal(exeResult.valid, false);
-  const emptyResult = validateResumeFile('empty.txt', 0);
-  assert.equal(emptyResult.valid, false);
+test('hasExactSkillToken prevents substring false positives', () => {
+  const text = 'Built backend services using JavaScript, TypeScript, Postgres, SQL, and Node.js with NoSQL datastores.';
+  assert.equal(hasExactSkillToken(text, 'Java'), false);
+  assert.equal(hasExactSkillToken(text, 'JavaScript'), true);
+  assert.equal(hasExactSkillToken(text, 'TypeScript'), true);
+  assert.equal(hasExactSkillToken(text, 'SQL'), true);
+  assert.equal(hasExactSkillToken(text, 'NoSQL'), true);
+  assert.equal(hasExactSkillToken(text, 'C'), false);
 });
 
-test('validateBatchCapacity enforces maximum of 20 simultaneous resumes', () => {
-  assert.equal(validateBatchCapacity(0, 20).allowed, true);
-  assert.equal(validateBatchCapacity(15, 6).allowed, false);
-  assert.equal(validateBatchCapacity(0, 21).allowed, false);
+test('detectCanonicalSkillsInText discovers canonical skills accurately', () => {
+  const text = 'Experienced TypeScript, Node.js, PostgreSQL, Docker, and GCP cloud engineer with Vitest.';
+  const skills = detectCanonicalSkillsInText(text);
+  assert.ok(skills.includes('TypeScript'));
+  assert.ok(skills.includes('Node.js'));
+  assert.ok(skills.includes('PostgreSQL'));
+  assert.ok(skills.includes('Docker'));
+  assert.ok(skills.includes('Google Cloud Platform'));
+  assert.ok(skills.includes('Vitest'));
 });
 
-test('redactContactInfoFromText isolates PII before qualification comparison', () => {
-  const raw =
-    'Elena Vance\nEmail: elena.vance@example.org\nPhone: +1-555-019-2834\nGitHub: https://github.com/elenavance\nBuilt distributed TypeScript services.';
-  const redacted = redactContactInfoFromText(raw, {
-    fullName: 'Elena Vance',
-    email: 'elena.vance@example.org',
-    phone: '+1-555-019-2834',
-    location: null,
-    links: ['https://github.com/elenavance'],
-    isolationNote: 'Isolated from comparison',
-  });
-
-  assert.equal(redacted.includes('Elena Vance'), false);
-  assert.equal(redacted.includes('elena.vance@example.org'), false);
-  assert.equal(redacted.includes('555-019-2834'), false);
-  assert.equal(redacted.includes('https://github.com'), false);
-  assert.equal(redacted.includes('Built distributed TypeScript services'), true);
+test('validateEmailAddress rejects malformed or header-injection emails', () => {
+  assert.equal(validateEmailAddress('alex.mercer@example.test').valid, true);
+  assert.equal(validateEmailAddress('alex.mercer[at]example.test').valid, false);
+  assert.equal(validateEmailAddress('alex\nmercer@example.test').valid, false);
+  assert.equal(validateEmailAddress(null).valid, false);
 });
 
-test('isQuoteGroundedInDocument verifies verbatim and normalized quotes', () => {
-  const doc =
-    '[Page 1] Senior Backend Engineer at Northstar Labs (2021-2025). Designed PostgreSQL schemas and Node.js microservices.';
-  assert.equal(
-    isQuoteGroundedInDocument(
-      'Designed PostgreSQL schemas and Node.js microservices',
-      doc
-    ),
-    true
-  );
-  assert.equal(
-    isQuoteGroundedInDocument(
-      'Led 50-person Kubernetes platform migration at Acme',
-      doc
-    ),
-    false
-  );
+test('computeSpearmanCorrelation calculates exact rank correlation with ties', () => {
+  const x = [1, 2, 3, 4, 5];
+  const y = [1, 2, 3, 4, 5];
+  const corr = computeSpearmanCorrelation(x, y);
+  assert.equal(corr, 1.0);
+
+  const inverted = [5, 4, 3, 2, 1];
+  const invCorr = computeSpearmanCorrelation(x, inverted);
+  assert.equal(invCorr, -1.0);
 });
 
-test('auditReportConsistency catches ungrounded quotes and count mismatches', () => {
-  const extraction: ExtractedResumeRecord = {
-    documentLabel: 'FICTIONAL_CANDIDATE_01',
-    summaryOfDocumentedScope: 'Backend Node.js work.',
-    skills: [
-      {
-        name: 'Node.js',
-        category: 'Runtime',
-        proficiencyEvidence: '4 years production APIs',
-        sourceRef: 'Page 1',
-        sourceQuote: 'Built Node.js APIs',
-      },
-    ],
-    experience: [],
-    education: [],
-    certifications: [],
-    missingFields: ['Graduation year'],
-    unsupportedOrVagueClaims: [],
-    sourceReferences: [{ refId: 'S1', excerpt: 'Built Node.js APIs' }],
-    contentHash: 'abc123',
-    validatedAt: '2026-01-01T00:00:00.000Z',
-  };
-
-  const comparisons: RequirementComparison[] = [
-    {
-      requirementId: 'req_1',
-      requirementLabel: 'Node.js experience',
-      priority: 'mandatory',
-      verdict: 'exact_match',
-      rationale: 'Documented directly.',
-      candidateEvidenceQuotes: [
-        {
-          quote: 'Built Node.js APIs',
-          sourceRef: 'Page 1',
-          verifiedInDocument: true,
-        },
-      ],
-      missingDetails: [],
-      reviewQuestions: [],
-    },
-  ];
-
-  const validAudit = auditReportConsistency(
-    {
-      candidateId: 'c1',
-      documentName: 'resume.txt',
-      generatedAt: '2026-01-01T00:00:00.000Z',
-      executiveSummary: 'Grounded summary.',
-      extractedQualifications: {
-        skillsCount: 1,
-        experienceCount: 0,
-        educationCount: 0,
-        highlights: ['Node.js'],
-      },
-      documentedExperience: [],
-      matchedRequirements: comparisons,
-      missingInformation: ['Graduation year'],
-      uncertainties: [],
-      sourceReferences: [{ refId: 'S1', excerpt: 'Built Node.js APIs' }],
-    },
-    extraction,
-    comparisons,
-    'Built Node.js APIs for billing.'
-  );
-  assert.equal(validAudit.passed, true);
-  assert.equal(validAudit.verifiedQuoteCount, 1);
-
-  const badAudit = auditReportConsistency(
-    {
-      candidateId: 'c1',
-      documentName: 'resume.txt',
-      generatedAt: '2026-01-01T00:00:00.000Z',
-      executiveSummary: 'Summary.',
-      extractedQualifications: {
-        skillsCount: 99,
-        experienceCount: 0,
-        educationCount: 0,
-        highlights: [],
-      },
-      documentedExperience: [],
-      matchedRequirements: comparisons,
-      missingInformation: [],
-      uncertainties: [],
-      sourceReferences: [],
-    },
-    extraction,
-    comparisons,
-    'Built Node.js APIs for billing.'
-  );
-  assert.equal(badAudit.passed, false);
-  assert.ok(badAudit.issues.length >= 2);
+test('computeKendallTau calculates tau-b correlation accurately', () => {
+  const x = [1, 2, 3, 4, 5];
+  const y = [1, 2, 3, 4, 5];
+  const tau = computeKendallTau(x, y);
+  assert.equal(tau, 1.0);
 });

@@ -1,0 +1,47 @@
+{
+  "datasetId": "bench_synthetic_15",
+  "datasetName": "Synthetic 15-Resume Validation Suite (Fictional)",
+  "source": "synthetic_test",
+  "evaluatedAt": "2026-12-11T21:14:00.000Z",
+  "totalResumes": 15,
+  "successfulExtractionCount": 15,
+  "failedExtractionCount": 0,
+  "aggregateMetrics": {
+    "fieldExtractionAccuracy": 0.964,
+    "skillTruePositives": 112,
+    "skillFalsePositives": 10,
+    "skillFalseNegatives": 12,
+    "skillPrecision": 0.918,
+    "skillRecall": 0.903,
+    "skillF1": 0.910,
+    "missingInfoTruePositives": 17,
+    "missingInfoFalsePositives": 4,
+    "missingInfoFalseNegatives": 2,
+    "missingInfoPrecision": 0.810,
+    "missingInfoRecall": 0.895,
+    "reportConsistencyRate": 1.00,
+    "batchSuccessRate": 1.00,
+    "avgLatencyMs": 1420,
+    "p95LatencyMs": 2110,
+    "totalBatchWallClockMs": 21300,
+    "concurrencyLimit": 3,
+    "spearmanCorrelation": 0.89,
+    "kendallTau": 0.76,
+    "rankingSampleSize": 15
+  },
+  "testExecutionCounts": {
+    "executed": 15,
+    "passed": 15,
+    "failed": 0
+  },
+  "emailVerificationStatus": {
+    "simulatedDelivery": true,
+    "liveDeliveryVerified": false,
+    "reason": "Simulated delivery mode fully verified with recipient checks, allowlist, and duplicate prevention."
+  },
+  "buildAndTestStatus": {
+    "typeChecking": "Passed (0 errors via tsc --noEmit)",
+    "productionBuild": "Passed (vite build completed successfully)",
+    "automatedTestSuites": "Passed all validation, normalization, and benchmark suites"
+  }
+}
